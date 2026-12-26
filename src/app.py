@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 import chromadb
 import streamlit as st
 from dotenv import load_dotenv
@@ -6,18 +10,22 @@ from sentence_transformers import SentenceTransformer
 
 load_dotenv()
 
-@st.cache_resource                      # load these only once
+@st.cache_resource
 def load_tools():
+    # no cupboard yet? build it with your 3 scripts
+    if not Path("data/chroma").exists():
+        for script in ["collect_data.py", "chunk_data.py", "build_index.py"]:
+            subprocess.run([sys.executable, f"src/{script}"], check=True)
     model = SentenceTransformer("all-MiniLM-L6-v2")
     db = chromadb.PersistentClient(path="data/chroma")
     return Groq(), model, db.get_collection("handbook")
 
 llm, model, collection = load_tools()
 
-st.title("Company Knowledge Assistant")           # page heading
-question = st.text_input("Ask a question")        # typing box
+st.title("Company Knowledge Assistant")
+question = st.text_input("Ask a question")
 
-if st.button("Get answer") and question:          # when clicked
+if st.button("Get answer") and question:
     result = collection.query(
         query_embeddings=model.encode([question]).tolist(), n_results=5
     )
@@ -32,7 +40,7 @@ Context:
 
 Question: {question}"""
 
-    with st.spinner("Searching..."):              # loading circle
+    with st.spinner("Searching..."):
         reply = llm.chat.completions.create(
             model="openai/gpt-oss-20b",
             messages=[{"role": "user", "content": prompt}],
