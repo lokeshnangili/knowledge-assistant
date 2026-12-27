@@ -5,3 +5,5 @@ python-dotenv
 streamlit
 requests
 beautifulsoup4
+fastapi
+uvicorn
