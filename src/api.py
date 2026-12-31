@@ -13,7 +13,7 @@ app = FastAPI(title="Company Knowledge Assistant")
 @app.get("/ask")
 def ask(question: str):
     result = collection.query(
-        query_embeddings=model.encode([question]).tolist(), n_results=5
+        query_embeddings=model.encode([question]).tolist(), n_results=8
     )
     context = "\n\n".join(result["documents"][0])
     prompt = f"""Answer using only the context below.

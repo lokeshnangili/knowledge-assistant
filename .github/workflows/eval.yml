@@ -1,0 +1,48 @@
+name: Evaluate
+
+on: [push, workflow_dispatch]
+
+jobs:
+  evaluate:
+    runs-on: windows-latest
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      JUDGE_MODEL: openai/gpt-oss-20b
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install -r requirements.txt requests pandas python-dotenv
+
+      - name: Build the document index
+        run: |
+          mkdir data -Force
+          python src/collect_data.py
+          if ($LASTEXITCODE) { exit 1 }
+          python src/chunk_data.py
+          if ($LASTEXITCODE) { exit 1 }
+          python src/build_index.py
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Get the evaluation platform
+        run: git clone https://github.com/lokeshnangili/llm_evals_platform.git evals
+
+      - name: Start app and run tests
+        run: |
+          Start-Process python -ArgumentList "-m uvicorn src.api:app --port 8010" -NoNewWindow
+          $ready = $false
+          foreach ($i in 1..60) {
+            try { Invoke-WebRequest http://127.0.0.1:8010/docs | Out-Null; $ready = $true; break }
+            catch { Start-Sleep 5 }
+          }
+          if (-not $ready) { exit 1 }
+          cd evals
+          python runner.py
+          if ($LASTEXITCODE) { exit 1 }
+          python scorer.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -c "import pandas as pd, sys; s=(pd.read_csv('data/scored.csv').verdict=='PASS').mean(); print(s); sys.exit(0 if s>=0.9 else 1)"
